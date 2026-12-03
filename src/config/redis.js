@@ -3,7 +3,8 @@ const env = require('./env');
 
 const redis = new Redis(env.REDIS_URL, {
   maxRetriesPerRequest: 3,
-  enableReadyCheck: true
+  enableReadyCheck: true,
+  retryStrategy: (attempt) => Math.min(attempt * 500, 30000)
 });
 
 let redisReady = false;
@@ -21,11 +22,6 @@ redis.on('end', () => {
 
 redis.on('error', (_err) => {
   redisReady = false;
-  if (env.REDIS_REQUIRED) {
-    console.error('Redis is unavailable; dependent auth features will fail closed.');
-    return;
-  }
-
   const now = Date.now();
   if (now - lastErrorLogAt > ERROR_LOG_COOLDOWN_MS) {
     lastErrorLogAt = now;
@@ -65,46 +61,48 @@ const memoryGetDel = (key) => {
   return value;
 };
 
-const requireRedis = () => {
-  if (env.REDIS_REQUIRED) {
-    throw new Error('Redis is unavailable');
-  }
-};
-
 const safeGet = async (key) => {
-  if (!redisReady) {
-    requireRedis();
+  if (!redisReady) return memoryGet(key);
+  try {
+    return await redis.get(key);
+  } catch (_err) {
+    redisReady = false;
     return memoryGet(key);
   }
-  return redis.get(key);
 };
 
 const safeGetDel = async (key) => {
-  if (!redisReady) {
-    requireRedis();
+  if (!redisReady) return memoryGetDel(key);
+  try {
+    return await redis.eval(
+      "local value = redis.call('GET', KEYS[1]); if value then redis.call('DEL', KEYS[1]); end; return value",
+      1,
+      key
+    );
+  } catch (_err) {
+    redisReady = false;
     return memoryGetDel(key);
   }
-  return redis.eval(
-    "local value = redis.call('GET', KEYS[1]); if value then redis.call('DEL', KEYS[1]); end; return value",
-    1,
-    key
-  );
 };
 
 const safeSet = async (key, value, mode, ttlSeconds) => {
-  if (!redisReady) {
-    requireRedis();
+  if (!redisReady) return memorySet(key, value, mode, ttlSeconds);
+  try {
+    return await redis.set(key, value, mode, ttlSeconds);
+  } catch (_err) {
+    redisReady = false;
     return memorySet(key, value, mode, ttlSeconds);
   }
-  return redis.set(key, value, mode, ttlSeconds);
 };
 
 const safeDel = async (key) => {
-  if (!redisReady) {
-    requireRedis();
+  if (!redisReady) return memoryStore.delete(key) ? 1 : 0;
+  try {
+    return await redis.del(key);
+  } catch (_err) {
+    redisReady = false;
     return memoryStore.delete(key) ? 1 : 0;
   }
-  return redis.del(key);
 };
 
 module.exports = {

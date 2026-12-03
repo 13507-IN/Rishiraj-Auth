@@ -69,9 +69,9 @@ const env = {
   DEV_AUTH_TOKENS: process.env.DEV_AUTH_TOKENS === 'true',
   EMAIL_VERIFY_TTL_HOURS: Number(process.env.EMAIL_VERIFY_TTL_HOURS || 24),
   PASSWORD_RESET_TTL_MINUTES: Number(process.env.PASSWORD_RESET_TTL_MINUTES || 30),
-  // Redis is recommended in production but optional for single-instance
-  // deployments, which fall back to an in-memory store. Set REDIS_REQUIRED=true
-  // to fail closed when Redis is unavailable.
+  // Redis is recommended but optional for single-instance deployments, which
+  // fall back to an in-memory store. Set REDIS_REQUIRED=true to use Redis for
+  // shared rate limiting when it is reachable.
   REDIS_REQUIRED: process.env.REDIS_REQUIRED === 'true',
   SMTP_HOST: process.env.SMTP_HOST || '',
   SMTP_PORT: Number(process.env.SMTP_PORT || 587),

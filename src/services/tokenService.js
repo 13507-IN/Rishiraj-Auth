@@ -7,9 +7,6 @@ const { ApiError } = require('../utils/errors');
 const env = require('../config/env');
 
 const issueTokens = async ({ user, deviceId }) => {
-  if (env.REDIS_REQUIRED && !isRedisReady()) {
-    throw new ApiError(503, 'Session service is temporarily unavailable');
-  }
 
   const accessJti = crypto.randomUUID();
   const refreshJti = crypto.randomUUID();
@@ -66,9 +63,6 @@ const issueTokens = async ({ user, deviceId }) => {
 };
 
 const validateRefreshToken = async (token) => {
-  if (env.REDIS_REQUIRED && !isRedisReady()) {
-    throw new ApiError(503, 'Session service is temporarily unavailable');
-  }
 
   let payload;
   try {

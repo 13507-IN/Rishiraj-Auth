@@ -18,10 +18,6 @@ const authenticate = async (req, res, next) => {
       throw new ApiError(401, 'Invalid access token');
     }
 
-    if (env.REDIS_REQUIRED && !isRedisReady()) {
-      throw new ApiError(503, 'Authorization service is temporarily unavailable');
-    }
-
     // Short-lived access tokens can still be revoked via blacklist.
     const blacklisted = await safeGet(`bl:${payload.jti}`);
     if (blacklisted) {

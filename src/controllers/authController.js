@@ -225,9 +225,6 @@ const verifyToken = asyncHandler(async (req, res) => {
   if (!payload?.sub || !payload?.jti || payload.type !== 'access') {
     return res.status(200).json({ valid: false, error: 'Malformed access token' });
   }
-  if (env.REDIS_REQUIRED && !isRedisReady()) {
-    return res.status(503).json({ valid: false, error: 'Token revocation service is unavailable' });
-  }
   if (await safeGet(`bl:${payload.jti}`)) {
     return res.status(200).json({ valid: false, error: 'Token has been revoked' });
   }
