@@ -13,6 +13,31 @@ const getEnv = (key, fallback) => {
 const NODE_ENV = process.env.NODE_ENV || 'development';
 const IS_PRODUCTION = !['development', 'test'].includes(NODE_ENV);
 
+const warnings = [];
+const platformUrl = (process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL || '').trim();
+const isLocalHostUrl = (value) => {
+  try {
+    const host = new URL(value).hostname;
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  } catch (_err) {
+    return false;
+  }
+};
+const explicitFrontendUrl = (process.env.FRONTEND_URL || '').trim();
+let resolvedFrontendUrl = explicitFrontendUrl;
+if ((!resolvedFrontendUrl || (IS_PRODUCTION && isLocalHostUrl(resolvedFrontendUrl))) && platformUrl) {
+  if (resolvedFrontendUrl && resolvedFrontendUrl !== platformUrl) {
+    warnings.push(`Ignoring FRONTEND_URL=${resolvedFrontendUrl} in production; using the platform URL ${platformUrl} instead.`);
+  }
+  resolvedFrontendUrl = platformUrl;
+}
+if (!resolvedFrontendUrl) resolvedFrontendUrl = 'http://localhost:4000';
+const resolvedAllowedOrigins = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS
+  : IS_PRODUCTION
+    ? resolvedFrontendUrl
+    : 'http://localhost:3000,http://localhost:4000';
+
 const env = {
   NODE_ENV,
   IS_PRODUCTION,
@@ -35,7 +60,7 @@ const env = {
   FACEBOOK_CLIENT_SECRET: process.env.FACEBOOK_CLIENT_SECRET || '',
   FACEBOOK_CALLBACK_URL: process.env.FACEBOOK_CALLBACK_URL || '',
   FACEBOOK_GRAPH_API_VERSION: process.env.FACEBOOK_GRAPH_API_VERSION || 'v26.0',
-  FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:4000',
+  FRONTEND_URL: resolvedFrontendUrl,
   RATE_LIMIT_WINDOW_MS: Number(process.env.RATE_LIMIT_WINDOW_MS || 900000),
   RATE_LIMIT_MAX: Number(process.env.RATE_LIMIT_MAX || 100),
   LOGIN_RATE_LIMIT_MAX: Number(process.env.LOGIN_RATE_LIMIT_MAX || 10),
@@ -52,7 +77,7 @@ const env = {
   SMTP_USER: process.env.SMTP_USER || '',
   SMTP_PASS: process.env.SMTP_PASS || '',
   SMTP_FROM: process.env.SMTP_FROM || 'noreply@rishiraj-auth.dev',
-  ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS || 'http://localhost:3000,http://localhost:4000',
+  ALLOWED_ORIGINS: resolvedAllowedOrigins,
   TRUST_PROXY: process.env.TRUST_PROXY || '',
   DEFAULT_ENVIRONMENT: process.env.DEFAULT_ENVIRONMENT || 'DEVELOPMENT'
 };
@@ -81,7 +106,7 @@ for (const [name, value] of [
 // secret are present, its callback URL is derived from FRONTEND_URL unless the
 // deployment explicitly overrides it. A half-configured or invalid provider is
 // disabled with a warning instead of blocking the whole deployment.
-const oauthWarnings = [];
+
 for (const provider of ['GOOGLE', 'GITHUB', 'FACEBOOK']) {
   const id = provider.toLowerCase();
   const clientID = env[`${provider}_CLIENT_ID`];
@@ -89,7 +114,7 @@ for (const provider of ['GOOGLE', 'GITHUB', 'FACEBOOK']) {
   let callbackURL = env[`${provider}_CALLBACK_URL`];
 
   if ((clientID && !clientSecret) || (!clientID && clientSecret)) {
-    oauthWarnings.push(`${provider} OAuth is incomplete: set both ${provider}_CLIENT_ID and ${provider}_CLIENT_SECRET to enable it.`);
+    warnings.push(`${provider} OAuth is incomplete: set both ${provider}_CLIENT_ID and ${provider}_CLIENT_SECRET to enable it.`);
     env[`${provider}_CALLBACK_URL`] = '';
     continue;
   }
@@ -109,11 +134,11 @@ for (const provider of ['GOOGLE', 'GITHUB', 'FACEBOOK']) {
     if (invalid) throw new Error('invalid callback URL');
     env[`${provider}_CALLBACK_URL`] = callbackURL;
   } catch (_err) {
-    oauthWarnings.push(`${provider}_CALLBACK_URL must be a clean ${IS_PRODUCTION ? 'HTTPS' : 'HTTP(S)'} URL. ${provider} sign-in stays disabled until it is fixed.`);
+    warnings.push(`${provider}_CALLBACK_URL must be a clean ${IS_PRODUCTION ? 'HTTPS' : 'HTTP(S)'} URL. ${provider} sign-in stays disabled until it is fixed.`);
     env[`${provider}_CALLBACK_URL`] = '';
   }
 }
-env.warnings = oauthWarnings;
+
 
 if (env.DEV_AUTH_TOKENS && NODE_ENV !== 'development') {
   throw new Error('DEV_AUTH_TOKENS may only be enabled in development');
@@ -137,18 +162,34 @@ if (IS_PRODUCTION) {
   if (!env.REDIS_REQUIRED) {
     throw new Error('Production requires REDIS_REQUIRED=true for shared rate limiting and token revocation');
   }
-  if (env.ALLOWED_ORIGINS === '*' || env.ALLOWED_ORIGINS.split(',').some((origin) => origin.trim() === '*')) {
+  const rawOrigins = [...new Set(
+    env.ALLOWED_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)
+  )];
+  if (rawOrigins.includes('*')) {
     throw new Error('Production ALLOWED_ORIGINS must list trusted origins; wildcard CORS is not allowed');
   }
-  if (!env.ALLOWED_ORIGINS.split(',').every((origin) => {
+  const validOrigins = new Set();
+  for (const origin of [...rawOrigins, platformUrl].filter(Boolean)) {
     try {
-      return new URL(origin.trim()).protocol === 'https:';
+      const parsed = new URL(origin);
+      if (
+        parsed.protocol !== 'https:' ||
+        parsed.username ||
+        parsed.password ||
+        parsed.pathname !== '/' ||
+        parsed.search ||
+        parsed.hash
+      ) {
+        throw new Error('invalid origin');
+      }
+      validOrigins.add(parsed.origin);
     } catch (_err) {
-      return false;
+      warnings.push(`Ignoring CORS origin "${origin}": production origins must be clean HTTPS origins.`);
     }
-  })) {
-    throw new Error('Every production CORS origin must be a valid HTTPS origin');
   }
+  if (!validOrigins.size) validOrigins.add(env.FRONTEND_URL);
+  env.ALLOWED_ORIGINS = [...validOrigins].join(',');
+
   if (!env.FRONTEND_URL.startsWith('https://')) {
     throw new Error('Production FRONTEND_URL must use HTTPS');
   }
@@ -169,5 +210,7 @@ if (IS_PRODUCTION) {
     throw new Error('Production FRONTEND_URL must be an HTTPS origin without a path or credentials');
   }
 }
+
+env.warnings = warnings;
 
 module.exports = env;
