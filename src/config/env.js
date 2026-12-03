@@ -69,9 +69,10 @@ const env = {
   DEV_AUTH_TOKENS: process.env.DEV_AUTH_TOKENS === 'true',
   EMAIL_VERIFY_TTL_HOURS: Number(process.env.EMAIL_VERIFY_TTL_HOURS || 24),
   PASSWORD_RESET_TTL_MINUTES: Number(process.env.PASSWORD_RESET_TTL_MINUTES || 30),
-  REDIS_REQUIRED: process.env.REDIS_REQUIRED
-    ? process.env.REDIS_REQUIRED === 'true'
-    : IS_PRODUCTION,
+  // Redis is recommended in production but optional for single-instance
+  // deployments, which fall back to an in-memory store. Set REDIS_REQUIRED=true
+  // to fail closed when Redis is unavailable.
+  REDIS_REQUIRED: process.env.REDIS_REQUIRED === 'true',
   SMTP_HOST: process.env.SMTP_HOST || '',
   SMTP_PORT: Number(process.env.SMTP_PORT || 587),
   SMTP_USER: process.env.SMTP_USER || '',
@@ -158,9 +159,6 @@ if (IS_PRODUCTION) {
   }
   if (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASS) {
     throw new Error('Production email requires SMTP_HOST, SMTP_USER, and SMTP_PASS');
-  }
-  if (!env.REDIS_REQUIRED) {
-    throw new Error('Production requires REDIS_REQUIRED=true for shared rate limiting and token revocation');
   }
   const rawOrigins = [...new Set(
     env.ALLOWED_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)

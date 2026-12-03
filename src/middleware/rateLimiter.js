@@ -9,9 +9,11 @@ const createLimiter = ({ windowMs, max, prefix }) => rateLimit({
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   message: { message: 'Too many requests, please try again later.' },
-  // Production requires Redis and fails closed if the shared limiter is unavailable.
-  passOnStoreError: !env.IS_PRODUCTION,
-  store: env.IS_PRODUCTION
+  // Use Redis for shared limiting only when it is required (strict mode).
+  // Otherwise express-rate-limit keeps its in-process store, which works on a
+  // single instance without Redis.
+  passOnStoreError: !env.REDIS_REQUIRED,
+  store: env.REDIS_REQUIRED
     ? new RedisStore({
       prefix,
       sendCommand: (command, ...args) => redis.call(command, ...args)

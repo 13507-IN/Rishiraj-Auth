@@ -22,14 +22,14 @@ const startServer = async () => {
       console.error('Failed to start: Redis is required but unavailable. Check REDIS_URL and confirm Redis is running.');
       process.exit(1);
     }
-    console.warn('Redis is unavailable; continuing in development fallback mode.');
+    console.warn('Redis is unavailable; starting with the in-memory fallback. Set REDIS_URL for multi-instance deployments.');
   }
 
   const port = env.PORT;
   app.listen(port, env.HOST, () => {
     console.log(`Auth server running on ${env.HOST}:${port}`);
     if (!env.REDIS_REQUIRED && !isRedisReady()) {
-      console.log('Redis fallback enabled: refresh-token cache and access-token blacklist checks use the database only.');
+      console.log('Redis fallback enabled: rate limits, token revocation, and OAuth exchange codes use in-memory storage on this instance.');
     }
   });
 };

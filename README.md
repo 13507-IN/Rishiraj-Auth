@@ -19,7 +19,7 @@ A self-hostable authentication service with a guided workspace studio, customiza
 1. Copy `.env.example` to `.env` and update the database, JWT, and Redis settings. For a local setup, follow the guided page at `/` after registering. OAuth credentials are optional until you want to enable a provider.
 2. Install dependencies:
    - `npm install`
-3. Start PostgreSQL and Redis. Redis may be optional for local development only.
+3. Start PostgreSQL (required) and Redis (recommended; without it a single instance uses an in-memory fallback).
 4. Apply the local development migrations:
    - `npm run prisma:migrate`
 5. Start the server:
@@ -30,7 +30,7 @@ Rishi Auth uses the PostgreSQL database in `DATABASE_URL` for all workspaces on 
 
 Google, GitHub, and Facebook require separate apps in their provider developer consoles. The **Get started → Sign-in methods** guide shows the exact callback URL and credential names. Put OAuth client secrets in the server `.env`, never in a web page. Sign-in providers are linked only after a user signs in with email; Rishi Auth never merges users based on matching provider emails.
 
-For deployments, set `NODE_ENV=production`, use `npx prisma migrate deploy`, and use HTTPS. Production startup intentionally fails unless PostgreSQL, Redis, SMTP credentials, trusted HTTPS origins, and distinct strong JWT/OAuth secrets are configured.
+For deployments, set `NODE_ENV=production`, use `npx prisma migrate deploy`, and use HTTPS. Production startup requires PostgreSQL, SMTP credentials, trusted HTTPS origins, and distinct strong JWT/OAuth secrets. Redis is strongly recommended (for example a Render Key Value instance via `REDIS_URL`); without it a single instance falls back to in-memory rate limiting, token revocation, and OAuth exchange codes. Set `REDIS_REQUIRED=true` to fail closed instead.
 
 Never commit `.env` or put live credentials in the frontend. Use unique randomly generated secrets of at least 32 characters for `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `OAUTH_STATE_SECRET`; the three production values must be different. `DEV_AUTH_TOKENS=true` is limited to development and exposes verification/reset tokens and test-email previews to the local UI.
 
@@ -70,7 +70,7 @@ Never commit `.env` or put live credentials in the frontend. Use unique randomly
 - The workspace owner can update a small set of sign-in page settings; provider choices and colors are validated, and text is rendered as text. Published pages are served from `/login.html?workspace=<workspace-id>`.
 - New users create a workspace or register with an email-bound, one-time invitation. A guessed tenant ID is not sufficient to join a workspace.
 - Email-verification and password-reset tokens are hashed, expire, and can only be consumed once. Recovery responses do not confirm whether an account exists.
-- Redis fallback is for development only (`REDIS_REQUIRED=false`). Production requires Redis for shared rate limiting and token revocation.
+- Redis is recommended for shared rate limiting, token revocation, and OAuth exchange codes. Without `REDIS_URL`, a single instance uses an in-memory fallback; multi-instance deployments should configure Redis and may set `REDIS_REQUIRED=true` to fail closed.
 - `/health` reports PostgreSQL and Redis availability plus whether Google OAuth and SMTP are configured; it does not expose connection details or test SMTP delivery.
 - API keys are shown once on creation. Only metadata + last 4 digits are listable later.
 - Frontend pages: `/` (home), `/login.html` (sign in/create account), `/studio.html` (guided setup), `/dashboard.html` (sessions, keys and activity), and `/docs.html` (integration docs).
