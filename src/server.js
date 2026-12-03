@@ -4,6 +4,10 @@ const prisma = require('./config/prisma');
 const { redis, isRedisReady } = require('./config/redis');
 
 const startServer = async () => {
+  for (const warning of env.warnings || []) {
+    console.warn(`Configuration warning: ${warning}`);
+  }
+
   try {
     await prisma.$connect();
   } catch (_err) {

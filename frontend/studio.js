@@ -167,8 +167,8 @@
       copy.addEventListener('click', () => copyText(p.callbackURL));
       row.append(element('code', p.callbackURL), copy); card.append(row);
       const prefix = p.id.toUpperCase();
-      card.append(element('pre', `${prefix}_CLIENT_ID=your_client_id\n${prefix}_CLIENT_SECRET=your_client_secret\n${prefix}_CALLBACK_URL=${p.callbackURL}`));
-      card.append(element('p', 'Save these values in the server .env file, restart Rishi Auth, then choose “Recheck setup”. Configured means credentials are present; a successful test sign-in confirms they work.', 'muted'));
+      card.append(element('pre', `${prefix}_CLIENT_ID=your_client_id\n${prefix}_CLIENT_SECRET=your_client_secret\n# Optional — derived automatically from FRONTEND_URL:\n# ${prefix}_CALLBACK_URL=${p.callbackURL}`));
+      card.append(element('p', 'Save your own client ID and secret in the server .env file (or your host’s environment settings), restart Rishi Auth, then choose “Recheck setup”. The callback URL is derived automatically; paste the value above into the provider console exactly as shown. A successful test sign-in confirms the credentials work.', 'muted'));
       const actions = element('div', '', 'actions');
       for (const [label, href] of [['Provider console ↗', p.console], ['Official guide ↗', p.docs]]) {
         const link = element('a', label, 'button'); link.href = href; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link);

@@ -66,7 +66,7 @@ Never commit `.env` or put live credentials in the frontend. Use unique randomly
 ## Notes
 
 - Refresh tokens are hashed in Postgres and cached in Redis; rotation is single-use. Access tokens are short-lived, checked against current user permissions, and blacklisted on logout.
-- OAuth uses provider-specific `CLIENT_ID`, `CLIENT_SECRET`, and `CALLBACK_URL` environment variables. The workspace settings page provides step-by-step setup.
+- OAuth is optional and customer-provided: set a provider's `CLIENT_ID` and `CLIENT_SECRET` to enable it. Its callback URL is derived automatically as `<FRONTEND_URL>/auth/<provider>/callback` (override with `*_CALLBACK_URL` if needed). The workspace settings page shows the exact callback URL and step-by-step setup.
 - The workspace owner can update a small set of sign-in page settings; provider choices and colors are validated, and text is rendered as text. Published pages are served from `/login.html?workspace=<workspace-id>`.
 - New users create a workspace or register with an email-bound, one-time invitation. A guessed tenant ID is not sufficient to join a workspace.
 - Email-verification and password-reset tokens are hashed, expire, and can only be consumed once. Recovery responses do not confirm whether an account exists.

@@ -6,14 +6,21 @@ const providers = {
   facebook: { name: 'Facebook', scope: ['public_profile'], docs: 'https://developers.facebook.com/docs/facebook-login/web/', console: 'https://developers.facebook.com/apps/' }
 };
 
+function defaultCallbackURL(id) {
+  return `${env.FRONTEND_URL.replace(/\/+$/, '')}/auth/${id}/callback`;
+}
+
 function providerConfig(id) {
   if (!Object.hasOwn(providers, id)) return null;
   const prefix = id.toUpperCase();
+  const clientID = env[`${prefix}_CLIENT_ID`];
+  const clientSecret = env[`${prefix}_CLIENT_SECRET`];
+  const configured = Boolean(clientID && clientSecret);
   return {
     ...providers[id], id,
-    clientID: env[`${prefix}_CLIENT_ID`],
-    clientSecret: env[`${prefix}_CLIENT_SECRET`],
-    callbackURL: env[`${prefix}_CALLBACK_URL`]
+    clientID,
+    clientSecret,
+    callbackURL: env[`${prefix}_CALLBACK_URL`] || (configured ? defaultCallbackURL(id) : '')
   };
 }
 

@@ -77,19 +77,43 @@ for (const [name, value] of [
   }
 }
 
+// OAuth is optional and customer-provided. When a provider's client ID and
+// secret are present, its callback URL is derived from FRONTEND_URL unless the
+// deployment explicitly overrides it. A half-configured or invalid provider is
+// disabled with a warning instead of blocking the whole deployment.
+const oauthWarnings = [];
 for (const provider of ['GOOGLE', 'GITHUB', 'FACEBOOK']) {
-  const keys = ['CLIENT_ID', 'CLIENT_SECRET', 'CALLBACK_URL'].map((suffix) => `${provider}_${suffix}`);
-  if (keys.some((key) => env[key]) && !keys.every((key) => env[key])) {
-    throw new Error(`${provider} OAuth requires ${keys.join(', ')}`);
+  const id = provider.toLowerCase();
+  const clientID = env[`${provider}_CLIENT_ID`];
+  const clientSecret = env[`${provider}_CLIENT_SECRET`];
+  let callbackURL = env[`${provider}_CALLBACK_URL`];
+
+  if ((clientID && !clientSecret) || (!clientID && clientSecret)) {
+    oauthWarnings.push(`${provider} OAuth is incomplete: set both ${provider}_CLIENT_ID and ${provider}_CLIENT_SECRET to enable it.`);
+    env[`${provider}_CALLBACK_URL`] = '';
+    continue;
   }
-  if (env[`${provider}_CALLBACK_URL`]) {
-    const callback = new URL(env[`${provider}_CALLBACK_URL`]);
-    if (!['http:', 'https:'].includes(callback.protocol) || callback.username || callback.password ||
-        callback.search || callback.hash || (IS_PRODUCTION && callback.protocol !== 'https:')) {
-      throw new Error(`${provider}_CALLBACK_URL must be a clean HTTP(S) URL; production requires HTTPS`);
-    }
+  if (!clientID) {
+    env[`${provider}_CALLBACK_URL`] = '';
+    continue;
+  }
+  if (!callbackURL) {
+    callbackURL = `${env.FRONTEND_URL.replace(/\/+$/, '')}/auth/${id}/callback`;
+  }
+
+  try {
+    const callback = new URL(callbackURL);
+    const invalid = !['http:', 'https:'].includes(callback.protocol) ||
+      callback.username || callback.password || callback.search || callback.hash ||
+      (IS_PRODUCTION && callback.protocol !== 'https:');
+    if (invalid) throw new Error('invalid callback URL');
+    env[`${provider}_CALLBACK_URL`] = callbackURL;
+  } catch (_err) {
+    oauthWarnings.push(`${provider}_CALLBACK_URL must be a clean ${IS_PRODUCTION ? 'HTTPS' : 'HTTP(S)'} URL. ${provider} sign-in stays disabled until it is fixed.`);
+    env[`${provider}_CALLBACK_URL`] = '';
   }
 }
+env.warnings = oauthWarnings;
 
 if (env.DEV_AUTH_TOKENS && NODE_ENV !== 'development') {
   throw new Error('DEV_AUTH_TOKENS may only be enabled in development');
@@ -143,24 +167,6 @@ if (IS_PRODUCTION) {
     frontendUrl.hash
   ) {
     throw new Error('Production FRONTEND_URL must be an HTTPS origin without a path or credentials');
-  }
-
-  if (env.GOOGLE_CLIENT_ID) {
-    let googleCallbackUrl;
-    try {
-      googleCallbackUrl = new URL(env.GOOGLE_CALLBACK_URL);
-    } catch (_err) {
-      throw new Error('Production GOOGLE_CALLBACK_URL must be a valid HTTPS URL');
-    }
-    if (
-      googleCallbackUrl.protocol !== 'https:' ||
-      googleCallbackUrl.username ||
-      googleCallbackUrl.password ||
-      googleCallbackUrl.search ||
-      googleCallbackUrl.hash
-    ) {
-      throw new Error('Production GOOGLE_CALLBACK_URL must use HTTPS and must not contain credentials, a query, or a fragment');
-    }
   }
 }
 
